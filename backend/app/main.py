@@ -21,7 +21,7 @@ from .data.market import get_histories
 from .db import init_db, upsert_positions, list_positions, delete_position, create_user, get_user_by_email
 from .auth import hash_password, verify_password, create_access_token, get_current_user
 
-app = FastAPI(title="Finnie API", version="0.1.0")
+app = FastAPI(title="Personal Finance Assistant API", version="0.1.0")
 
 # Allow multiple comma-separated origins from settings; default to * in dev if empty
 origins = [o.strip() for o in (settings.cors_origin or "").split(",") if o.strip()]
@@ -210,7 +210,8 @@ async def chat_stream(payload: Dict[str, Any], user=Depends(get_current_user)):
 
     # Resolve thread once, outside generator
     req_thread = payload.get("thread_id")
-    cfg = {"configurable": {"thread_id": (req_thread or uuid.uuid4().hex)}}
+    isolated_thread = f"user-{user['id']}:{req_thread or uuid.uuid4().hex}"
+    cfg = {"configurable": {"thread_id": isolated_thread}}
 
     async def gen():
         yield "data: {\"stage\":\"start\"}\n\n"

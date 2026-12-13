@@ -10,7 +10,7 @@ import streamlit as st
 BACKEND_URL = os.getenv("FINNIE_BACKEND_URL", "http://localhost:8000")
 DEFAULT_TICKERS = [t.strip() for t in os.getenv("ALLOWED_TICKERS", "AAPL,MSFT,GOOGL,AMZN,TSLA").split(",") if t]
 
-st.set_page_config(page_title="Finnie", layout="wide")
+st.set_page_config(page_title="Personal Finance Assistant", layout="wide")
 # Force white background via CSS as a runtime override (in addition to .streamlit/config.toml)
 st.markdown(
     """
@@ -20,7 +20,7 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-st.title("Finnie — Personal Finance Agents")
+st.title("Personal Finance Assistant")
 
 # --- Auth Gate: require login before showing the app ---
 if "auth" not in st.session_state:
@@ -54,7 +54,7 @@ def _reset_user_state():
 if not st.session_state.auth.get("token"):
     left, right = st.columns([1,2])
     with left:
-        st.markdown("### Welcome to Finnie")
+        st.markdown("### Welcome")
         st.markdown(
             "- Analyze your portfolio with live prices\n"
             "- Ask market trend questions\n"
@@ -124,7 +124,7 @@ chat_tab, portfolio_tab, trends_tab = st.tabs(["💬 Chat", "📊 Portfolio Insi
 async def stream_chat(message: str, tickers: List[str]):
     url = f"{BACKEND_URL}/api/chat/stream"
     async with httpx.AsyncClient(timeout=None) as client:
-        async with client.stream("POST", url, json={"message": message, "tickers": tickers}) as resp:
+        async with client.stream("POST", url, json={"message": message, "tickers": tickers}, headers=_auth_headers()) as resp:
             async for line in resp.aiter_lines():
                 if not line or not line.startswith("data: "):
                     continue
@@ -177,7 +177,11 @@ with chat_tab:
                     async with httpx.AsyncClient(timeout=None) as client:
                         url = f"{BACKEND_URL}/api/chat/stream"
                         payload = {"message": prompt, "history": history, "thread_id": st.session_state.thread_id}
-                        async with client.stream("POST", url, json=payload) as resp:
+                        async with client.stream("POST", url, json=payload, headers=_auth_headers()) as resp:
+                            if resp.status_code != 200:
+                                error_text = await resp.aread()
+                                ph.markdown(f"Error: {resp.status_code} {error_text.decode('utf-8', errors='replace')}")
+                                return
                             async for line in resp.aiter_lines():
                                 if not line or not line.startswith("data: "):
                                     continue
@@ -542,7 +546,6 @@ with trends_tab:
 
     # Clear selections and data when switching tabs
     if st.session_state.get("active_tab") != "trends":
-        st.session_state["tickers_trend"] = DEFAULT_TICKERS
         st.session_state["trend_df"] = None
         st.session_state["trend_analysis_text"] = ""
         st.session_state["trend_meta"] = {}

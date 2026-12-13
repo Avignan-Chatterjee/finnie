@@ -6,7 +6,7 @@ from ..config import settings
 client = AsyncOpenAI(api_key=settings.openai_api_key or None)
 
 SYSTEM = (
-    "You are Finnie, a helpful financial assistant."
+    "You are a helpful personal finance assistant."
     " Keep answers concise and include clear next steps."
 )
 
