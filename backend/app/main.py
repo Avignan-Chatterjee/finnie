@@ -177,7 +177,7 @@ async def portfolio_delete(symbol: str, user=Depends(get_current_user)):
     return {"deleted": symbol.upper()}
 
 @app.post("/api/chat/stream")
-async def chat_stream(payload: Dict[str, Any]):
+async def chat_stream(payload: Dict[str, Any], user=Depends(get_current_user)):
     user_input: str = payload.get("message", "")
     tickers: List[str] = payload.get("tickers") or settings.allowed_tickers.split(",")
     use_rag: bool = bool(payload.get("use_rag", False))

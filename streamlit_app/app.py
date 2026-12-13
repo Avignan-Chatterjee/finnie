@@ -30,6 +30,27 @@ def _auth_headers():
     tok = st.session_state.auth.get("token")
     return {"Authorization": f"Bearer {tok}"} if tok else {}
 
+# Reset user state helper
+def _reset_user_state():
+    """Clear every user-scoped chat, portfolio, and trends value."""
+    import uuid as _uuid
+
+    st.session_state.positions = []
+    st.session_state._portfolio_live = {}
+    st.session_state._portfolio_syms_key = None
+    st.session_state.messages = []
+    st.session_state.thread_id = _uuid.uuid4().hex
+    st.session_state.portfolio_messages = []
+    st.session_state.portfolio_thread_id = _uuid.uuid4().hex
+    st.session_state.portfolio_insights = ""
+    st.session_state.trends_chat_messages = []
+    st.session_state.trends_thread_id = _uuid.uuid4().hex
+    st.session_state.trend_df = None
+    st.session_state.trend_analysis_text = ""
+    st.session_state.trend_meta = {}
+    st.session_state.trend_context_str = ""
+    st.session_state.autoload_portfolio = True
+
 if not st.session_state.auth.get("token"):
     left, right = st.columns([1,2])
     with left:
@@ -56,12 +77,7 @@ if not st.session_state.auth.get("token"):
                                 data = r.json()
                                 st.session_state.auth = {"token": data.get("access_token"), "email": data.get("user", {}).get("email")}
                                 # Reset per-user state and trigger autoload
-                                st.session_state.positions = []
-                                st.session_state._portfolio_live = {}
-                                st.session_state._portfolio_syms_key = None
-                                st.session_state.portfolio_messages = []
-                                st.session_state.portfolio_insights = ""
-                                st.session_state.autoload_portfolio = True
+                                _reset_user_state()
                                 st.success("Signed in")
                                 st.rerun()
                             else:
@@ -82,12 +98,7 @@ if not st.session_state.auth.get("token"):
                                 data = r.json()
                                 st.session_state.auth = {"token": data.get("access_token"), "email": data.get("user", {}).get("email")}
                                 # Reset per-user state and trigger autoload
-                                st.session_state.positions = []
-                                st.session_state._portfolio_live = {}
-                                st.session_state._portfolio_syms_key = None
-                                st.session_state.portfolio_messages = []
-                                st.session_state.portfolio_insights = ""
-                                st.session_state.autoload_portfolio = True
+                                _reset_user_state()
                                 st.success("Account created and signed in")
                                 st.rerun()
                             else:
@@ -105,11 +116,7 @@ with st.container():
         if st.button("Logout"):
             # Clear auth and user-scoped state
             st.session_state.auth = {"token": None, "email": None}
-            st.session_state.positions = []
-            st.session_state._portfolio_live = {}
-            st.session_state._portfolio_syms_key = None
-            st.session_state.portfolio_messages = []
-            st.session_state.portfolio_insights = ""
+            _reset_user_state()
             st.rerun()
 
 chat_tab, portfolio_tab, trends_tab = st.tabs(["💬 Chat", "📊 Portfolio Insights", "📈 Market Trends"])
@@ -393,7 +400,7 @@ with portfolio_tab:
                 ph = st.empty()
                 ph.markdown("_Thinking..._")
                 try:
-                    r = httpx.post(f"{BACKEND_URL}/api/portfolio/chat", json=payload, timeout=120)
+                    r = httpx.post(f"{BACKEND_URL}/api/portfolio/chat", json=payload, headers=_auth_headers(), timeout=120)
                     if r.status_code == 200:
                         ans = r.json().get("answer", "(no reply)")
                         ph.markdown(ans)
@@ -409,9 +416,9 @@ with trends_tab:
     with colA:
         sel2 = st.multiselect("Tickers", options=DEFAULT_TICKERS, default=DEFAULT_TICKERS, key="tickers_trend")
     with colB:
-        period = st.selectbox("Period", ["1mo","3mo","6mo","1y"], index=0)
+        period = st.selectbox("Period", ["1mo","3mo","6mo","1y"], index=0, key="trends_period")
     with colC:
-        interval = st.selectbox("Interval", ["1d","1wk"], index=0)
+        interval = st.selectbox("Interval", ["1d","1wk"], index=0, key="trends_interval")
 
     # Fetch data when Refresh is clicked
     if st.button("Refresh", key="refresh_trends"):
@@ -523,7 +530,7 @@ with trends_tab:
                     "analysis": st.session_state.get("trend_analysis_text", ""),
                 }
                 try:
-                    r = httpx.post(url, json=payload, timeout=120)
+                    r = httpx.post(url, json=payload, headers=_auth_headers(), timeout=120)
                     if r.status_code == 200:
                         ans = r.json().get("answer", "(no reply)")
                         ph.markdown(ans)
@@ -532,3 +539,13 @@ with trends_tab:
                         ph.markdown(f"Error: {r.status_code} {r.text}")
                 except Exception as e:
                     ph.markdown(f"Error: {e}")
+
+    # Clear selections and data when switching tabs
+    if st.session_state.get("active_tab") != "trends":
+        st.session_state["tickers_trend"] = DEFAULT_TICKERS
+        st.session_state["trend_df"] = None
+        st.session_state["trend_analysis_text"] = ""
+        st.session_state["trend_meta"] = {}
+        st.session_state["trend_context_str"] = ""
+
+    st.session_state["active_tab"] = "trends"
